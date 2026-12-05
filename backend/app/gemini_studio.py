@@ -11,7 +11,15 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+VERTEX_EXPRESS_API_BASE = "https://aiplatform.googleapis.com/v1/publishers/google"
 DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+
+
+def _build_generate_content_url(model: str, key: str) -> str:
+    """Route AQ.* keys to Vertex AI Express Mode and AIza* keys to Google AI Studio."""
+    if key.startswith("AQ."):
+        return f"{VERTEX_EXPRESS_API_BASE}/models/{model}:generateContent?key={key}"
+    return f"{GEMINI_API_BASE}/models/{model}:generateContent?key={key}"
 
 
 class GeminiError(Exception):
@@ -159,7 +167,7 @@ async def analyze_song_with_gemini(
             {
                 "role": "user",
                 "parts": [
-                    {"inline_data": {"mime_type": mime_type, "data": audio_b64}},
+                    {"inlineData": {"mimeType": mime_type, "data": audio_b64}},
                     {"text": prompt},
                 ],
             }
@@ -170,7 +178,7 @@ async def analyze_song_with_gemini(
         },
     }
 
-    url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={key}"
+    url = _build_generate_content_url(model, key)
     async with httpx.AsyncClient(timeout=90.0) as client:
         resp = await client.post(url, json=payload)
     data = _handle_gemini_response(resp)
@@ -224,7 +232,7 @@ async def interpret_studio_command(
         "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
     }
 
-    url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={key}"
+    url = _build_generate_content_url(model, key)
     async with httpx.AsyncClient(timeout=30.0) as client:
         resp = await client.post(url, json=payload)
     data = _handle_gemini_response(resp)
@@ -267,12 +275,12 @@ async def chat_with_coach(
     contents.append({"role": "user", "parts": [{"text": message}]})
 
     payload = {
-        "system_instruction": {"parts": [{"text": system_text}]},
+        "systemInstruction": {"parts": [{"text": system_text}]},
         "contents": contents,
         "generationConfig": {"temperature": 0.5},
     }
 
-    url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={key}"
+    url = _build_generate_content_url(model, key)
     async with httpx.AsyncClient(timeout=45.0) as client:
         resp = await client.post(url, json=payload)
     data = _handle_gemini_response(resp)
